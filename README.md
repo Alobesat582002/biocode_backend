@@ -1,38 +1,111 @@
-# 🏥 BIO CODE - Backend System 🧬
+<div align="center">
+  <br />
+    <img src="https://img.icons8.com/color/124/api-settings.png" alt="BioCode Backend Logo" width="80" />
+  <br />
 
-> **An Intelligent Daily Health Monitoring System for Chronic Disease Patients.**
-> This repository contains the Backend API and background services for the BIO CODE platform.
+  # ⚙️ BioCode - Intelligent Backend Engine
 
-## 🌟 Overview
-BIO CODE is a comprehensive digital healthcare platform designed to bridge the gap between chronic disease patients and healthcare providers. It offers an end-to-end medical journey, starting from AI-driven symptom analysis, intelligent doctor recommendations, seamless appointment booking, and automated medication reminders.
+  **The AI-Powered Core of the BioCode Healthcare Ecosystem.**  
+  *A high-performance, ML-integrated RESTful API built to process medical data safely, smartly, and swiftly.*
 
-## 🚀 Key Features
-* **🔐 Advanced Authentication:** Secure login/registration with JWT tokens and OTP-based password recovery.
-* **🤖 AI Medical Triage (Gemini API):** An intelligent medical chatbot and symptom analyzer that directs patients to the right specialization.
-* **📍 Smart Doctor Recommendation (KNN):** A K-Nearest Neighbors machine learning algorithm that recommends the best doctors based on distance, specialization, and chronic disease type.
-* **📅 Appointments Management:** Real-time booking system allowing doctors to approve, reject, or modify appointments.
-* **📋 Digital Medical Logs:** Secure, nested JSON records mapping patients' diagnoses, symptoms, and prescribed medications.
-* **⏰ Smart Calendar & Reminders:** Automated email notifications for medication doses and medical tests, powered by Celery and Redis.
-* **🌐 Community Blog:** A platform for patients to share experiences and rate doctors securely.
-* **📊 Doctor Dashboard:** Statistical insights and analytics for healthcare providers.
+  ---
 
-## 🛠️ Tech Stack & Architecture
-* **Framework:** Python 3.x / Django & Django REST Framework (DRF)
-* **Database:** MySQL
-* **Background Jobs:** Celery & Redis (Message Broker)
-* **AI Integration:** Google Gemini API & Scikit-Learn (ML)
-* **Cloud Storage:** Cloudinary (for profile pictures and medical attachments)
-* **Architecture:** Repository Pattern & Services Layer (Clean Architecture & SOLID principles)
+  [![Django](https://img.shields.io/badge/Django-5.x-092E20.svg?style=for-the-badge&logo=django)](https://www.djangoproject.com/)
+  [![Django Rest Framework](https://img.shields.io/badge/DRF-3.x-red.svg?style=for-the-badge&logo=django)](https://www.django-rest-framework.org/)
+  [![Python](https://img.shields.io/badge/Python-3.10+-blue.svg?style=for-the-badge&logo=python)](https://www.python.org/)
+  [![MySQL](https://img.shields.io/badge/MySQL-Database-4479A1.svg?style=for-the-badge&logo=mysql)](https://www.mysql.com/)
+
+</div>
+
+<br />
+
+## 🌟 Architecture Overview
+The BioCode backend is engineered using **Layered / Clean Architecture**, separating the API endpoints (Views) from the business logic (Services/Use Cases). This ensures massive scalability and prevents business rules from being tightly coupled to the framework. 
+
+It powers the BioCode Frontend by providing endpoints for Machine Learning recommendations, JWT-based security, live chat algorithms, and massive media uploads through Cloudinary.
+
+## 🔥 Core Capabilities
+
+### 🧠 Artificial Intelligence Integration
+- **Gemini NLP Engine:** Processes raw text from patients describing their symptoms, and uses advanced NLP to detect the required medical specialty.
+- **K-Nearest Neighbors (KNN):** A custom Python ML service that calculates the Haversine distance globally between the patient's GPS coordinates and doctor clinics, mapping the best doctors nearby.
+
+### 🛡️ Iron-Clad Security
+- **JWT Pipelines:** Stateless secure authentication using JSON Web Tokens (Refresh & Access handlers).
+- **Graceful File Handling:** Built-in safeguards preventing backend crashes (`BufferedRandom` deepcopy prevention) when users upload files larger than 2.5MB. All media is safely encrypted and routed to Cloudinary.
+
+### 🩺 Advanced Medical Processing
+- **Booking Matrix:** Algorithmic time-slot overlap prevention. Doctors seamlessly accept/reject appointments with automated status cascades.
+- **Dynamic Rating System:** Live DB aggregation that fetches, dynamically calculates averages (`Avg`), and counts (`Count`) reviews on-the-fly for real-time doctor rating reliability.
+- **Biomedical Entity Relationships:** Complex relational mapping bridging `Users`, `PatientProfiles`, `DoctorProfiles`, and `MedicalLogs`.
+
+<br />
+
+## 🛠️ Stack Specifications
+
+- **Engine:** Python 3.x
+- **Framework:** Django & Django REST Framework (DRF)
+- **Database:** MySQL / SQLite
+- **AI Triage:** Scikit-Learn `math` patterns & Google Gemini LLM
+- **Cloud Storage:** Cloudinary API
+- **Tooling:** CORS Headers, DRF SimpleJWT
+
+<br />
 
 ## ⚙️ Local Development Setup
 
 ### 1. Prerequisites
-* Python (3.10+)
-* MySQL Server
-* Redis Server (Running on port `6379`)
+Ensure you have Python 3.10+ installed on your machine.
 
-### 2. Installation Steps
-Clone the repository and navigate to the backend folder:
+### 2. Clone and Setup Environment
 ```bash
-git clone [https://github.com/your-username/biocode-backend.git](https://github.com/your-username/biocode-backend.git)
-cd biocode-backend
+git clone https://github.com/YOUR_USERNAME/biocode_backend.git
+cd biocode_backend
+
+# Create a virtual environment
+python -m venv venv
+
+# Activate it (Windows)
+venv\Scripts\activate
+# Or (Mac/Linux)
+source venv/bin/activate
+```
+
+### 3. Install Dependencies
+```bash
+pip install -r requirements.txt
+```
+
+### 4. Environment Variables (`.env`)
+Create a `.env` file in the root directory (Next to `manage.py`) containing your credentials:
+```env
+SECRET_KEY=your-django-secure-key
+DEBUG=True
+
+# Cloudinary Integration
+CLOUDINARY_CLOUD_NAME=your_cloud_name
+CLOUDINARY_API_KEY=your_api_key
+CLOUDINARY_API_SECRET=your_api_secret
+
+# AI Integration
+GEMINI_API_KEY=your_gemini_key
+```
+
+### 5. Database Setup & Migrations
+```bash
+python manage.py makemigrations
+python manage.py migrate
+```
+
+### 6. Run the Engine!
+```bash
+python manage.py runserver
+```
+Your intelligent API is now listening at `http://127.0.0.1:8000`. 🚀
+
+<br />
+
+---
+<div align="center">
+  <sub>Engineered with precision for Next-Gen Healthcare</sub>
+</div>
