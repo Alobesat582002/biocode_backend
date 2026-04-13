@@ -25,12 +25,11 @@ class GeminiMedicalService:
         return "gemini-2.0-flash"  # fallback
 
     @staticmethod
-    def analyze_symptoms_for_specialty(symptoms_text: str) -> str:
+    def analyze_symptoms_for_specialty(symptoms_text: str) -> dict:
         """
-        تستقبل وصف أعراض المريض وترجع اسم التخصص الطبي المناسب
-        ليُستخدم في خوارزمية KNN لاحقاً.
+        تستقبل وصف أعراض المريض وترجع قاموساً يحتوي التخصص والتحليل.
         """
-        # تنظيف المدخلات
+        import json
         symptoms_text = symptoms_text.strip()[:1000]
 
         client = GeminiMedicalService._get_client()
@@ -38,17 +37,15 @@ class GeminiMedicalService:
 
         prompt = f"""
 أنت طبيب فرز طوارئ (Triage Doctor) محترف.
-مهمتك الوحيدة هي قراءة أعراض المريض وتحديد التخصص الطبي الأنسب لحالته.
+مهمتك هي قراءة أعراض المريض وتحديد التخصص الطبي الأنسب لحالته، مع توضيح مبسط لسبب هذا الاختيار.
 
-القواعد الصارمة:
-1. لا تقدم تشخيصاً طبياً أو تصف أدوية.
-2. الرد يجب أن يكون كلمة واحدة فقط أو مصطلحاً طبياً واحداً باللغة الإنجليزية يمثل التخصص.
-   أمثلة: Cardiology, Neurology, Orthopedics, General Practice, Dermatology
-3. لا تضف أي نصوص أخرى، ولا تحيات، ولا نقاط.
+يجب أن تقوم بإرجاع الرد بصيغة JSON صالحة حصراً. يجب أن يحتوي الـ JSON على المفتاحين التاليين فقط:
+- "recommended_specialty": سلسلة نصية تمثل التخصص الطبي المناسب للإحالة.
+- "analysis": فقرة قصيرة تشرح سبب اختيارك لهذا التخصص بناءً على الأعراض المدخلة.
+
+يجب ألا تقوم بإضافة أي نصوص أخرى، ولا علامات تنسيق markdown حول الـ JSON.
 
 أعراض المريض: {symptoms_text}
-
-التخصص المطلوب هو:
 """
 
         try:
@@ -56,12 +53,29 @@ class GeminiMedicalService:
                 model=model_name,
                 contents=prompt,
             )
-            specialty = response.text.strip()
-            return specialty
+            raw_text = response.text.strip()
+            
+            # Remove markdown formatting if Gemini included it
+            if raw_text.startswith("```json"):
+                raw_text = raw_text[7:]
+            if raw_text.startswith("```"):
+                raw_text = raw_text[3:]
+            if raw_text.endswith("```"):
+                raw_text = raw_text[:-3]
+            raw_text = raw_text.strip()
+
+            data = json.loads(raw_text)
+            return {
+                "recommended_specialty": data.get("recommended_specialty", "طب عام"),
+                "analysis": data.get("analysis", "لم نتمكن من معالجة التحليل بالكامل.")
+            }
 
         except Exception as e:
             print(f"Gemini API Error (analyze_symptoms): {e}")
-            return "General Practice"
+            return {
+                "recommended_specialty": "طب عام",
+                "analysis": "عذراً، حدث خطأ أثناء الاتصال بخدمة الذكاء الاصطناعي."
+            }
 
     @staticmethod
     def medical_chatbot_response(user_message: str) -> str:

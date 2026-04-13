@@ -3,22 +3,33 @@ from appointments.repositories.appointment_repository import AppointmentReposito
 class AppointmentService:
     @staticmethod
     def request_appointment(user, validated_data):
+        from users.models import User
+        import datetime
+        from django.utils import timezone
+        
         # 1. حماية: التأكد أن من يطلب الموعد هو مريض وليس طبيباً
         if user.role != 'PATIENT':
             raise ValueError("غير مصرح لك. فقط المرضى يمكنهم طلب مواعيد.")
         
-        doctor = validated_data['doctor']
+        try:
+            doctor = User.objects.get(id=validated_data['doctor_id'])
+        except User.DoesNotExist:
+            raise ValueError("الطبيب الذي تحاول الحجز لديه غير موجود.")
         
         # 2. حماية: التأكد أن الـ ID المرسل للطبيب يعود لطبيب فعلاً وليس لمريض آخر
         if doctor.role != 'DOCTOR':
             raise ValueError("المستخدم الذي تحاول الحجز لديه ليس طبيباً.")
 
+        # دمج التاريخ والوقت
+        combined_dt = datetime.datetime.combine(validated_data['date'], validated_data['time'])
+        aware_dt = timezone.make_aware(combined_dt)
+
         # 3. إرسال البيانات للمستودع لحفظها
         return AppointmentRepository.create_appointment(
             patient=user,
             doctor=doctor,
-            date=validated_data['date'],
-            reason=validated_data['reason']
+            date=aware_dt,
+            reason=validated_data.get('notes', 'لا توجد تفاصيل إضافية')
         )
     
     @staticmethod

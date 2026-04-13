@@ -16,11 +16,12 @@ class SymptomAnalyzerAPIView(APIView):
             return Response({"error": "يرجى كتابة الأعراض التي تعاني منها."}, status=status.HTTP_400_BAD_REQUEST)
             
         # إرسال الأعراض للخدمة الذكية
-        recommended_specialty = GeminiMedicalService.analyze_symptoms_for_specialty(symptoms)
+        ai_data = GeminiMedicalService.analyze_symptoms_for_specialty(symptoms)
         
         return Response({
             "message": "تم تحليل الأعراض بنجاح.",
-            "recommended_specialty": recommended_specialty
+            "recommended_specialty": ai_data.get("recommended_specialty"),
+            "analysis": ai_data.get("analysis")
         }, status=status.HTTP_200_OK)
     
 class SmartRecommendationAPIView(APIView):
@@ -50,7 +51,8 @@ class SmartRecommendationAPIView(APIView):
             return Response({"error": "ملفك الطبي غير مكتمل. يرجى إكمال بياناتك."}, status=status.HTTP_400_BAD_REQUEST)
 
         # 4. الذكاء الاصطناعي: تحليل الأعراض لمعرفة التخصص
-        recommended_specialty = GeminiMedicalService.analyze_symptoms_for_specialty(symptoms)
+        ai_data = GeminiMedicalService.analyze_symptoms_for_specialty(symptoms)
+        recommended_specialty = ai_data.get("recommended_specialty", "طب عام")
 
         # 5. خوارزمية KNN: جلب أقرب الأطباء بناءً على التخصص والمسافة
         recommended_doctors = RecommendationService.get_k_nearest_doctors(
@@ -87,3 +89,38 @@ class MedicalChatbotAPIView(APIView):
             "message": "تم استلام الرد بنجاح.",
             "bot_response": bot_response
         }, status=status.HTTP_200_OK)
+
+
+class RecommendDoctorsAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        if user.role != 'PATIENT':
+            return Response({"error": "فقط المرضى يمكنهم تصفح الأطباء المقترحين."}, status=status.HTTP_403_FORBIDDEN)
+
+        specialty = request.query_params.get('specialty', '')
+        patient_lat = None
+        patient_lon = None
+
+        try:
+            if hasattr(user, 'patient_profile'):
+                patient_profile = user.patient_profile
+                patient_lat = patient_profile.latitude
+                patient_lon = patient_profile.longitude
+        except Exception:
+            pass  # It's fine if the profile or coordinates don't exist yet
+
+        try:
+            recommended_doctors = RecommendationService.get_k_nearest_doctors(
+                patient_lat=patient_lat,
+                patient_lon=patient_lon,
+                specialty=specialty,
+                k=20 
+            )
+            return Response({
+                "message": "تم استرجاع الأطباء بنجاح.",
+                "doctors": recommended_doctors
+            }, status=status.HTTP_200_OK)
+        except Exception as e:
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

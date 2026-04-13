@@ -79,13 +79,18 @@ class UpdateProfileAPIView(APIView):
 
     def put(self, request):
         user = request.user
-        
-        # 🟢 السر هنا: ننسخ البيانات ونخفي الملفات عن المترجم عشان ما يعطي Error
+
+        # نسخ البيانات وحذف حقول الملفات
         data = request.data.copy()
         data.pop('profile_picture', None)
         data.pop('certificate', None)
 
-        # نعطي المترجم البيانات النصية فقط ليفحصها براحته
+        # phone_number ينتمي لموديل User وليس للـ Profile — نستخرجه ونحفظه مباشرة
+        phone_number = data.pop('phone_number', None)
+        if phone_number is not None:
+            user.phone_number = phone_number
+            user.save(update_fields=['phone_number'])
+
         if user.role == 'PATIENT':
             serializer = PatientProfileSerializer(user.patient_profile, data=data, partial=True)
         elif user.role == 'DOCTOR':
@@ -94,14 +99,16 @@ class UpdateProfileAPIView(APIView):
             return Response({"error": "نوع المستخدم غير صالح"}, status=status.HTTP_400_BAD_REQUEST)
 
         if serializer.is_valid():
-            # نمرر البيانات النصية المعتمدة، ونعطي الملفات (request.FILES) مباشرة للـ Service
-            UserService.update_profile(user, serializer.validated_data, files=request.FILES)
-            
-            return Response({
-                "message": "تم تحديث الملف والصور بنجاح", 
-                "data": serializer.data
-            }, status=status.HTTP_200_OK)
-        
+            try:
+                # نمرر البيانات المعتمدة والملفات للخدمة
+                UserService.update_profile(user, serializer.validated_data, files=request.FILES)
+                return Response(
+                    {"message": "تم تحديث الملف بنجاح"},
+                    status=status.HTTP_200_OK
+                )
+            except Exception as e:
+                return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
     
 

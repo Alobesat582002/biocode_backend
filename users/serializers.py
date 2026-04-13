@@ -20,8 +20,22 @@ class PatientProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = PatientProfile
         fields = ['chronic_disease', 'latitude', 'longitude', 'profile_picture']
+        extra_kwargs = {
+            'chronic_disease': {'required': False, 'allow_blank': True},
+            'latitude':        {'required': False},
+            'longitude':       {'required': False},
+            'profile_picture': {'required': False},
+        }
 
 class DoctorProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = DoctorProfile
         fields = ['specialization', 'clinic_latitude', 'clinic_longitude', 'license_number', 'profile_picture', 'certificate']
+        extra_kwargs = {
+            'specialization':   {'required': False, 'allow_blank': True},
+            'license_number':   {'required': False, 'allow_blank': True},
+            'clinic_latitude':  {'required': False},
+            'clinic_longitude': {'required': False},
+            'profile_picture':  {'required': False},
+            'certificate':      {'required': False},
+        }

@@ -1,11 +1,11 @@
 from rest_framework import serializers
 from .models import Appointment
 
-class RequestAppointmentSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Appointment
-        
-        fields = ['doctor', 'date', 'reason']
+class RequestAppointmentSerializer(serializers.Serializer):
+    doctor_id = serializers.IntegerField()
+    date = serializers.DateField()
+    time = serializers.TimeField()
+    notes = serializers.CharField(required=False, allow_blank=True)
 
 class AppointmentSerializer(serializers.ModelSerializer):
    
@@ -14,7 +14,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Appointment
-        fields = ['id', 'patient_name', 'patient_phone', 'date', 'reason', 'status', 'created_at']
+        fields = ['id', 'patient', 'patient_name', 'patient_phone', 'date', 'reason', 'status', 'created_at']
 
 class UpdateAppointmentStatusSerializer(serializers.ModelSerializer):
     class Meta:

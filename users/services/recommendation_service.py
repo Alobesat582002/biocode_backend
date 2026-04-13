@@ -16,32 +16,35 @@ class RecommendationService:
 
         recommendations = []
 
-        # 2. القياس: حساب المسافة لكل طبيب
         for doctor in doctors:
-            profile = doctor.doctor_profile
+            profile = getattr(doctor, 'doctor_profile', None)
+            if not profile: continue
             
-            # التأكد من أن الطبيب لديه إحداثيات مسجلة
-            if profile.clinic_latitude and profile.clinic_longitude:
+            distance = 0.0
+            
+            # حساب المسافة فقط إذا كان المريض والطبيب لديهما إحداثيات صالحة
+            if patient_lat and patient_lon and getattr(profile, 'clinic_latitude', None) and getattr(profile, 'clinic_longitude', None):
                 try:
                     distance = DistanceService.calculate_haversine_distance(
                         patient_lat, patient_lon,
                         profile.clinic_latitude, profile.clinic_longitude
                     )
-                    
-                    recommendations.append({
-                        "doctor_id": doctor.id,
-                        "doctor_name": doctor.username,
-                        "specialty": profile.specialization,
-                        "distance_km": distance,
-                        # "rating": 5.0  # سيتم ربط التقييم الفعلي لاحقاً من المدونة المجتمعية
-                    })
                 except ValueError:
-                    # تخطي الطبيب إذا كانت إحداثياته غير صالحة حسابياً
-                    continue
+                    pass
+                    
+            recommendations.append({
+                "id": doctor.id,
+                "first_name": doctor.first_name,
+                "last_name": doctor.last_name,
+                "username": doctor.username,
+                "specialty": getattr(profile, 'specialization', 'طب عام'),
+                "clinic_address": getattr(profile, 'clinic_address', 'عنوان العيادة غير متوفر') or 'عنوان العيادة غير متوفر',
+                "distance_km": round(distance, 2) if distance else None,
+                "match_score": 95,  # KNN can dynamically adjust this later based on exact distance/match
+            })
 
-       
-        
-        recommendations.sort(key=lambda x: x['distance_km'])
+        # فرز الأطباء، الأقرب أولاً إن وُجدت المسافة
+        recommendations.sort(key=lambda x: x['distance_km'] if x['distance_km'] is not None else float('inf'))
 
         # 4. الاختيار: إرجاع أول K أطباء فقط
         return recommendations[:k]

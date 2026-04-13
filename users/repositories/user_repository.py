@@ -15,22 +15,34 @@ class UserRepository:
     
     @staticmethod
     def create_patient_profile(user):
-        return PatientProfile.objects.create(user=user)
+        return PatientProfile.objects.get_or_create(user=user, defaults={'chronic_disease': ''})[0]
 
     @staticmethod
     def create_doctor_profile(user):
-        return DoctorProfile.objects.create(user=user)
+        return DoctorProfile.objects.get_or_create(user=user, defaults={'specialization': '', 'license_number': ''})[0]
     
     @staticmethod
     def update_patient_profile(user, data):
+        # تحديث phone_number على المستخدم نفسه
+        phone = data.pop('phone_number', None)
+        if phone is not None:
+            user.phone_number = phone
+            user.save(update_fields=['phone_number'])
+
         profile = user.patient_profile
         for key, value in data.items():
-            setattr(profile, key, value) 
+            setattr(profile, key, value)
         profile.save()
         return profile
 
     @staticmethod
     def update_doctor_profile(user, data):
+        # تحديث phone_number على المستخدم نفسه
+        phone = data.pop('phone_number', None)
+        if phone is not None:
+            user.phone_number = phone
+            user.save(update_fields=['phone_number'])
+
         profile = user.doctor_profile
         for key, value in data.items():
             setattr(profile, key, value)
