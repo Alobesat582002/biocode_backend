@@ -1,4 +1,5 @@
 from appointments.repositories.appointment_repository import AppointmentRepository
+from users.services.notification_service import NotificationService
 
 class AppointmentService:
     @staticmethod
@@ -62,7 +63,24 @@ class AppointmentService:
             raise ValueError("حالة الموعد غير صالحة.")
 
         # 5. التحديث الفعلي
-        return AppointmentRepository.update_status(appointment, new_status)
+        updated_appointment = AppointmentRepository.update_status(appointment, new_status)
+        
+        # 6. إرسال إشعار للمريض
+        status_ar = {
+            'ACCEPTED': 'الموافقة على',
+            'REJECTED': 'رفض',
+            'COMPLETED': 'إتمام'
+        }.get(new_status, new_status)
+        
+        doctor_name = user.get_full_name() or user.username
+        NotificationService.send_notification(
+            user=appointment.patient,
+            title=f"تحديث حالة موعدك",
+            message=f"تم {status_ar} موعدك مع د. {doctor_name}.",
+            notification_type='APPOINTMENT'
+        )
+        
+        return updated_appointment
     
 
     @staticmethod

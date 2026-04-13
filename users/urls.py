@@ -7,7 +7,9 @@ from .views import (
     UpdateProfileAPIView,
     DoctorDashboardAPIView,
     RequestPasswordResetAPIView,
-    ResetPasswordAPIView
+    ResetPasswordAPIView,
+    NotificationListAPIView,
+    MarkNotificationReadAPIView
 )
 
 urlpatterns = [
@@ -28,4 +30,9 @@ urlpatterns = [
     
     # Doctor Specific
     path('dashboard/statistics/', DoctorDashboardAPIView.as_view(), name='doctor_dashboard'),
+    
+    # Notifications
+    path('notifications/', NotificationListAPIView.as_view(), name='notifications'),
+    path('notifications/read/', MarkNotificationReadAPIView.as_view(), name='notifications_read_all'),
+    path('notifications/<int:notif_id>/read/', MarkNotificationReadAPIView.as_view(), name='notifications_read_one'),
 ]

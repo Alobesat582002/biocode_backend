@@ -18,8 +18,8 @@ class CalendarService:
             # مثلاً: إذا frequency_per_day = 2، إذن 24/2 = كل 12 ساعة
             hours_between_doses = 24 / med.frequency_per_day if med.frequency_per_day > 0 else 24
 
-            # افتراض أن المريض يبدأ أخذ الدواء الساعة 8 صباحاً كجرعة أولى
-            base_time = datetime.strptime("08:00:00", "%H:%M:%S").time()
+            # استخدام وقت الجرعة الأولى المحفوظ في قاعدة البيانات
+            base_time = med.first_dose_time
             
             # إضافة بيانات الدواء الأساسية كـ Event لتسهيل عرضها
             calendar_events.append({
@@ -29,7 +29,7 @@ class CalendarService:
                 "end_date": med.end_date,
                 "frequency_per_day": med.frequency_per_day,
                 "hours_between_doses": hours_between_doses,
-                "first_dose_time": base_time.strftime("%H:%M"),
+                "first_dose_time": base_time.strftime("%H:%M") if base_time else "08:00",
                 "prescribed_by": med.record.doctor.username
             })
 

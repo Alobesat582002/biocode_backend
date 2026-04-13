@@ -27,6 +27,17 @@ CELERY_RESULT_BACKEND = 'django-db'
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 
+# ── Celery Beat: الجدولة التلقائية لإرسال تذكيرات الأدوية ────────────────────
+from celery.schedules import crontab
+
+CELERY_BEAT_SCHEDULE = {
+    # تفحص مواعيد الأدوية كل 5 دقائق لضمان دقة إرسال التنبيهات في وقتها
+    'check-medication-reminders-every-5-mins': {
+        'task': 'medical_logs.check_and_send_medication_reminders',
+        'schedule': crontab(minute='*/5'),
+    },
+}
+
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -42,11 +53,12 @@ INSTALLED_APPS = [
     'medical_logs',
     'community',
     'django_celery_results',
+    'django_celery_beat',   # ← Celery Beat الجدولة التلقائية
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
-    'corsheaders.middleware.CorsMiddleware',   # ← يجب أن يكون أول شيء
+    'corsheaders.middleware.CorsMiddleware',   
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',

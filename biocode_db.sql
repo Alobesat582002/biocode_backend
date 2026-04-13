@@ -473,7 +473,7 @@ CREATE TABLE `users_doctorprofile` (
 --
 
 INSERT INTO `users_doctorprofile` (`id`, `specialization`, `clinic_latitude`, `clinic_longitude`, `license_number`, `user_id`, `certificate`, `profile_picture`) VALUES
-(1, 'Cardiology', 31.9539, 35.9106, 'MED-2026-9988', 3, NULL, 'https://res.cloudinary.com/dcc0fi1ul/image/upload/v1775840678/profiles/wu66qnf5wlf2hkc0hgvg.jpg');
+(1, 'Cardiology', 31.9539, 35.9106, 'MED-2026-9988', 3, NULL, 'https://res.dcyyuh1wo.com/dcc0fi1ul/image/upload/v1775840678/profiles/wu66qnf5wlf2hkc0hgvg.jpg');
 
 -- --------------------------------------------------------
 

@@ -80,14 +80,16 @@ class UpdateProfileAPIView(APIView):
     def put(self, request):
         user = request.user
 
-        # نسخ البيانات وحذف حقول الملفات
-        data = request.data.copy()
+        # نسخ البيانات بأمان لتجنب أخطاء رفع الملفات الكبيرة (BufferedRandom copy error)
+        data = request.data.dict() if hasattr(request.data, 'dict') else dict(request.data)
+        
         data.pop('profile_picture', None)
         data.pop('certificate', None)
 
-        # phone_number ينتمي لموديل User وليس للـ Profile — نستخرجه ونحفظه مباشرة
-        phone_number = data.pop('phone_number', None)
-        if phone_number is not None:
+        # استخراج رقم الهاتف ومعالجة القيم الفارغة لتجنب خطأ UNIQUE constraint
+        raw_phone = request.data.get('phone_number')
+        if raw_phone is not None:
+            phone_number = None if raw_phone in ["", "null", "undefined"] else raw_phone
             user.phone_number = phone_number
             user.save(update_fields=['phone_number'])
 
@@ -168,3 +170,33 @@ class ResetPasswordAPIView(APIView):
             return Response({"message": "تم تغيير كلمة المرور بنجاح! يمكنك تسجيل الدخول الآن."}, status=status.HTTP_200_OK)
         except ValueError as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+class NotificationListAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from .models import Notification
+        from .serializers import NotificationSerializer
+        notifications = Notification.objects.filter(user=request.user)
+        serializer = NotificationSerializer(notifications, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+class MarkNotificationReadAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, notif_id=None):
+        from .models import Notification
+        
+        # If notif_id is provided, mark specific notification as read.
+        # Otherwise, mark all user notifications as read.
+        if notif_id:
+            try:
+                notif = Notification.objects.get(id=notif_id, user=request.user)
+                notif.is_read = True
+                notif.save()
+                return Response({"message": "تم التحديد كمقروء"}, status=status.HTTP_200_OK)
+            except Notification.DoesNotExist:
+                return Response({"error": "الإشعار غير موجود"}, status=status.HTTP_404_NOT_FOUND)
+        else:
+            Notification.objects.filter(user=request.user, is_read=False).update(is_read=True)
+            return Response({"message": "تم تحديد الكل كمقروء"}, status=status.HTTP_200_OK)

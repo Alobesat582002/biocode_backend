@@ -49,6 +49,13 @@ class DoctorProfile(models.Model):
     profile_picture = models.URLField(max_length=500, null=True, blank=True)
     certificate = models.URLField(max_length=500, null=True, blank=True)
 
+    # ── حقول إدارة العيادة الجديدة ────────────────────────────────
+    clinic_name = models.CharField(max_length=200, blank=True, null=True, help_text="اسم العيادة")
+    clinic_address = models.CharField(max_length=500, blank=True, null=True, help_text="عنوان العيادة النصي")
+    clinic_description = models.TextField(blank=True, null=True, help_text="وصف العيادة وخبرة الطبيب")
+    clinic_services = models.TextField(blank=True, null=True, help_text="الخدمات المقدمة (مفصولة بفاصلة)")
+    consultation_fee = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True, help_text="رسوم الكشف بالدينار")
+
     def __str__(self):
         return f"ملف الطبيب: {self.user.username}"
     
@@ -71,3 +78,27 @@ class OTPRecord(models.Model):
 
     def __str__(self):
         return f"OTP for {self.user.email} - {'Used' if self.is_used else 'Active'}"
+
+class Notification(models.Model):
+    """
+    جدول لتخزين الإشعارات الداخلية للمستخدمين.
+    """
+    NOTIFICATION_TYPES = (
+        ('APPOINTMENT', 'موعد'),
+        ('MEDICATION', 'موعد دواء'),
+        ('PRESCRIPTION', 'وصفة طبية'),
+        ('SYSTEM', 'نظام'),
+    )
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='notifications')
+    title = models.CharField(max_length=255, help_text="عنوان الإشعار")
+    message = models.TextField(help_text="تفاصيل الإشعار")
+    notification_type = models.CharField(max_length=50, choices=NOTIFICATION_TYPES, default='SYSTEM')
+    is_read = models.BooleanField(default=False, help_text="هل قام المستخدم بقراءته؟")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Notification specifically for {self.user.username} - {self.title}"
