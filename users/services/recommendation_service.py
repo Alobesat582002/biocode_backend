@@ -1,4 +1,6 @@
 from users.models import User
+from community.models import DoctorReview
+from django.db.models import Avg, Count
 from .distance_service import DistanceService
 
 class RecommendationService:
@@ -32,15 +34,30 @@ class RecommendationService:
                 except ValueError:
                     pass
                     
+            # استخراج التقييمات عبر تجميع بيانات الجدول الخاص بالمراجعات
+            aggr = DoctorReview.objects.filter(doctor=doctor).aggregate(
+                avg_rating=Avg('rating'), 
+                rev_count=Count('id')
+            )
+            rating = round(aggr['avg_rating'], 1) if aggr['avg_rating'] else 5.0
+            reviews_count = aggr['rev_count']
+
             recommendations.append({
                 "id": doctor.id,
                 "first_name": doctor.first_name,
                 "last_name": doctor.last_name,
                 "username": doctor.username,
                 "specialty": getattr(profile, 'specialization', 'طب عام'),
+                "clinic_name": getattr(profile, 'clinic_name', None),
                 "clinic_address": getattr(profile, 'clinic_address', 'عنوان العيادة غير متوفر') or 'عنوان العيادة غير متوفر',
+                "clinic_description": getattr(profile, 'clinic_description', None),
+                "clinic_services": getattr(profile, 'clinic_services', None),
+                "consultation_fee": str(getattr(profile, 'consultation_fee', '')) if getattr(profile, 'consultation_fee', None) is float else getattr(profile, 'consultation_fee', None),
+                "profile_picture": getattr(profile, 'profile_picture', None),
                 "distance_km": round(distance, 2) if distance else None,
                 "match_score": 95,  # KNN can dynamically adjust this later based on exact distance/match
+                "rating": rating,
+                "reviews_count": reviews_count,
             })
 
         # فرز الأطباء، الأقرب أولاً إن وُجدت المسافة
