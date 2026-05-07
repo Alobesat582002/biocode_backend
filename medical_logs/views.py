@@ -206,7 +206,7 @@ class TestMedicationReminderAPIView(APIView):
             dose_time="الآن (اختبار)"
         )
 
-        if result and result.startswith("✅"):
+        if result and result.startswith("تم إرسال"):
             return Response({
                 "success": True,
                 "message": f"تم إرسال إيميل تذكير اختباري إلى {user.email}",
@@ -218,4 +218,4 @@ class TestMedicationReminderAPIView(APIView):
                 "success": False,
                 "message": "فشل إرسال الإيميل. تحقق من إعدادات SMTP.",
                 "task_result": result
-            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

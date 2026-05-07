@@ -2,7 +2,63 @@ from celery import shared_task
 from django.core.mail import send_mail
 from django.conf import settings
 from django.utils import timezone
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, time
+
+
+REMINDER_LOOKAHEAD_MINUTES = 5
+REMINDER_GRACE_MINUTES = 5
+REMINDER_SENT_TOLERANCE_SECONDS = 1
+
+
+def _local_datetime(date_value, time_value):
+    dose_time = time_value or time(hour=8)
+    local_tz = timezone.get_current_timezone()
+    dose_datetime = datetime.combine(date_value, dose_time)
+
+    if timezone.is_naive(dose_datetime):
+        return timezone.make_aware(dose_datetime, local_tz)
+
+    return timezone.localtime(dose_datetime, local_tz)
+
+
+def _due_dose_times(medication, now):
+    """
+    Returns scheduled dose datetimes that are close enough to the current beat run.
+    The schedule is anchored to the real first dose, then repeats every 24/frequency hours.
+    """
+    now = timezone.localtime(now)
+    frequency = medication.frequency_per_day if medication.frequency_per_day and medication.frequency_per_day > 0 else 1
+    dose_interval = timedelta(days=1) / frequency
+    first_dose_at = _local_datetime(medication.start_date, medication.first_dose_time)
+    treatment_ends_at = _local_datetime(medication.end_date, time.max)
+
+    if now < first_dose_at - timedelta(minutes=REMINDER_LOOKAHEAD_MINUTES):
+        candidate_indexes = [0]
+    else:
+        elapsed = now - first_dose_at
+        current_index = max(elapsed // dose_interval, 0)
+        candidate_indexes = range(max(current_index - 1, 0), current_index + 2)
+
+    due_times = []
+    for index in candidate_indexes:
+        scheduled_at = (first_dose_at + (dose_interval * index)).replace(second=0, microsecond=0)
+        if scheduled_at < first_dose_at or scheduled_at > treatment_ends_at:
+            continue
+
+        diff_minutes = (scheduled_at - now).total_seconds() / 60
+        if -REMINDER_GRACE_MINUTES <= diff_minutes <= REMINDER_LOOKAHEAD_MINUTES:
+            due_times.append(scheduled_at)
+
+    return due_times
+
+
+def _reminder_was_already_sent(medication, scheduled_at):
+    sent_for = getattr(medication, 'last_reminder_sent_for', None)
+    if not sent_for:
+        return False
+
+    sent_for = timezone.localtime(sent_for)
+    return abs((sent_for - scheduled_at).total_seconds()) <= REMINDER_SENT_TOLERANCE_SECONDS
 
 
 @shared_task(name='medical_logs.send_medication_reminder_task')
@@ -96,20 +152,21 @@ def send_medication_reminder_task(patient_name, patient_email, medication_name, 
 def check_and_send_medication_reminders():
     """
     المهمة الرئيسية للتقويم الذكي:
-    - تُشغَّل تلقائياً كل ساعة عبر Celery Beat
+    - تُشغَّل تلقائياً كل 5 دقائق عبر Celery Beat
     - تفحص جميع الأدوية النشطة لجميع المرضى
-    - إذا كان موعد الجرعة القادمة خلال 15 دقيقة → ترسل إيميل تذكير فوراً
+    - ترسل التذكير إذا كانت الجرعة خلال 5 دقائق قادمة أو فاتت منذ أقل من 5 دقائق
     """
     from .models import Medication
 
     now = timezone.localtime(timezone.now())
-    today = now.date()
+    window_start_date = (now - timedelta(minutes=REMINDER_GRACE_MINUTES)).date()
+    window_end_date = (now + timedelta(minutes=REMINDER_LOOKAHEAD_MINUTES)).date()
     reminders_sent = 0
 
-    # جلب كل الأدوية النشطة (لم تنتهِ بعد)
+    # جلب كل الأدوية التي قد تقع جرعتها داخل نافذة الفحص الحالية
     active_medications = Medication.objects.filter(
-        start_date__lte=today,
-        end_date__gte=today
+        start_date__lte=window_end_date,
+        end_date__gte=window_start_date
     ).select_related('record__patient', 'record__doctor')
 
     for med in active_medications:
@@ -120,40 +177,20 @@ def check_and_send_medication_reminders():
         if not patient_email:
             continue
 
-        # استخراج أول جرعة من قاعدة البيانات (default '08:00:00' if not set securely)
-        freq = med.frequency_per_day if med.frequency_per_day > 0 else 1
-        hours_between = 24 / freq
-        # first_dose_time is a datetime.time object
-        base_hour = med.first_dose_time.hour if med.first_dose_time else 8
-        base_minute = med.first_dose_time.minute if med.first_dose_time else 0
+        for dose_time in _due_dose_times(med, now):
+            if _reminder_was_already_sent(med, dose_time):
+                continue
 
-        for i in range(freq):
-            total_hours = base_hour + (i * hours_between)
-            dose_hour = int(total_hours) % 24
-            dose_minute = int(((total_hours % 1) * 60) + base_minute)
-            if dose_minute >= 60:
-                dose_hour = (dose_hour + 1) % 24
-                dose_minute -= 60
-                
-            dose_time_today = now.replace(
-                hour=dose_hour,
-                minute=dose_minute,
-                second=0,
-                microsecond=0
+            dose_label = dose_time.strftime("%I:%M %p")
+            send_medication_reminder_task.delay(
+                patient_name=patient_name,
+                patient_email=patient_email,
+                medication_name=med.medication_name,
+                dosage=med.dosage,
+                dose_time=dose_label
             )
+            Medication.objects.filter(id=med.id).update(last_reminder_sent_for=dose_time)
+            med.last_reminder_sent_for = dose_time
+            reminders_sent += 1
 
-            # إرسال تذكير إذا كان الموعد خلال 5 دقائق القادمة (لأن السكربت يعمل كل 5 دقائق) لا نكرر الإرسال
-            # نستخدم (now_exact) للوقت الحالي، ونسمح بفارق سالب صغير (-1) لتجاوز أي تأخير بالملي ثانية أثناء تشغيل الخادم
-            diff_minutes = (dose_time_today - now).total_seconds() / 60
-            if -1 <= diff_minutes < 5:
-                dose_label = dose_time_today.strftime("%I:%M %p")
-                send_medication_reminder_task.delay(
-                    patient_name=patient_name,
-                    patient_email=patient_email,
-                    medication_name=med.medication_name,
-                    dosage=med.dosage,
-                    dose_time=dose_label
-                )
-                reminders_sent += 1
-
-    return f"تم فحص الأدوية وإرسال {reminders_sent} تذكير(ات) بنجاح."
+    return f"تم فحص الأدوية وإرسال {reminders_sent} تذكير(ات) بنجاح."

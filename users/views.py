@@ -27,6 +27,73 @@ class RegisterUserAPIView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
+class RegisterRequestOTPAPIView(APIView):
+    """الخطوة 1: استقبال بيانات التسجيل وإرسال كود OTP للإيميل"""
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = UserRegistrationSerializer(data=request.data)
+        if serializer.is_valid():
+            try:
+                OTPService.generate_registration_otp(serializer.validated_data)
+                return Response({
+                    "message": "تم إرسال رمز التحقق إلى بريدك الإلكتروني.",
+                    "email": serializer.validated_data['email']
+                }, status=status.HTTP_200_OK)
+            except ValueError as e:
+                return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            except Exception as e:
+                return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class RegisterVerifyOTPAPIView(APIView):
+    """الخطوة 2: التحقق من كود OTP وإنشاء الحساب فعلياً"""
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        email = request.data.get('email')
+        otp_code = request.data.get('otp_code')
+
+        if not email or not otp_code:
+            return Response(
+                {"error": "يرجى إدخال البريد الإلكتروني ورمز التحقق."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            # التحقق من الكود واسترجاع البيانات المحفوظة
+            pending_data = OTPService.verify_registration_otp(email, otp_code)
+
+            # إنشاء المستخدم الفعلي باستخدام البيانات المحفوظة
+            from .models import User
+            user = User.objects.create(
+                username=pending_data['username'],
+                email=pending_data['email'],
+                password=pending_data['password_hash'],  # كلمة المرور مشفرة مسبقاً
+                role=pending_data['role'],
+                phone_number=pending_data.get('phone_number', ''),
+            )
+
+            # إنشاء الملف الشخصي حسب الدور
+            if user.role == 'PATIENT':
+                from .repositories.user_repository import UserRepository
+                UserRepository.create_patient_profile(user)
+            elif user.role == 'DOCTOR':
+                from .repositories.user_repository import UserRepository
+                UserRepository.create_doctor_profile(user)
+
+            return Response({
+                "message": "تم تأكيد البريد وإنشاء الحساب بنجاح! 🎉",
+                "user_type": user.role
+            }, status=status.HTTP_201_CREATED)
+
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 
 class LoginAPIView(APIView):
     def post(self, request):

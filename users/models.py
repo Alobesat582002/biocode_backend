@@ -79,6 +79,32 @@ class OTPRecord(models.Model):
     def __str__(self):
         return f"OTP for {self.user.email} - {'Used' if self.is_used else 'Active'}"
 
+
+class PendingRegistration(models.Model):
+    """
+    جدول مؤقت لحفظ بيانات التسجيل حتى يتم تأكيد الإيميل بكود OTP.
+    بعد التحقق الناجح، يُنشأ المستخدم الفعلي ويُحذف هذا السجل.
+    """
+    username = models.CharField(max_length=150)
+    email = models.EmailField()
+    password_hash = models.CharField(max_length=255, help_text="كلمة المرور مشفرة")
+    role = models.CharField(max_length=10, choices=User.ROLE_CHOICES, default='PATIENT')
+    phone_number = models.CharField(max_length=20, blank=True, null=True)
+    otp_code = models.CharField(max_length=6, help_text="رمز التحقق المكون من 6 أرقام")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def is_valid(self):
+        """التحقق من أن الكود لم تنتهِ صلاحيته (10 دقائق)"""
+        expiration_time = self.created_at + timedelta(minutes=10)
+        return timezone.now() <= expiration_time
+
+    def __str__(self):
+        return f"Pending registration: {self.email} - {self.username}"
+
+    class Meta:
+        ordering = ['-created_at']
+
+
 class Notification(models.Model):
     """
     جدول لتخزين الإشعارات الداخلية للمستخدمين.
