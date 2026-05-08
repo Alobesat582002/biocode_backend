@@ -33,6 +33,7 @@ class Medication(models.Model):
         null=True,
         blank=True,
         help_text="آخر موعد جرعة تم إرسال تذكير له"
+        
     )
 
     def __str__(self):
