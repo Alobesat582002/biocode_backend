@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, time
 REMINDER_LOOKAHEAD_MINUTES = 5
 REMINDER_GRACE_MINUTES = 5
 REMINDER_SENT_TOLERANCE_SECONDS = 1
+REMINDER_TASK_EXPIRES_SECONDS = 10 * 60
 
 
 def _local_datetime(date_value, time_value):
@@ -61,12 +62,63 @@ def _reminder_was_already_sent(medication, scheduled_at):
     return abs((sent_for - scheduled_at).total_seconds()) <= REMINDER_SENT_TOLERANCE_SECONDS
 
 
+def _parse_scheduled_at(value):
+    if not value:
+        return None
+
+    try:
+        scheduled_at = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+    if timezone.is_naive(scheduled_at):
+        scheduled_at = timezone.make_aware(scheduled_at, timezone.get_current_timezone())
+
+    return timezone.localtime(scheduled_at)
+
+
 @shared_task(name='medical_logs.send_medication_reminder_task')
-def send_medication_reminder_task(patient_name, patient_email, medication_name, dosage, dose_time=None):
+def send_medication_reminder_task(
+    patient_name=None,
+    patient_email=None,
+    medication_name=None,
+    dosage=None,
+    dose_time=None,
+    medication_id=None,
+    scheduled_at_iso=None,
+    is_test=False,
+):
     """
     وتقوم هذه المهمة بإرسال بريد إلكتروني HTML احترافي للمريض لتذكيره بموعد الدواء.
     يمكن استدعاؤها يدوياً (للاختبار) أو تلقائياً عبر Celery Beat.
     """
+    if not is_test:
+        if not medication_id or not scheduled_at_iso:
+            return "تم تجاهل تذكير قديم بدون بيانات تحقق."
+
+        scheduled_at = _parse_scheduled_at(scheduled_at_iso)
+        if not scheduled_at:
+            return "تم تجاهل تذكير بوقت جرعة غير صالح."
+
+        now = timezone.localtime(timezone.now())
+        if now - scheduled_at > timedelta(minutes=REMINDER_GRACE_MINUTES + 5):
+            return "تم تجاهل تذكير قديم انتهت صلاحيته."
+
+        try:
+            from .models import Medication
+            medication = Medication.objects.select_related('record__patient').get(id=medication_id)
+        except Exception:
+            return "تم تجاهل تذكير لدواء غير موجود."
+
+        patient = medication.record.patient
+        if not patient.email:
+            return "تم تجاهل تذكير لمريض بدون بريد إلكتروني."
+
+        patient_name = patient.get_full_name() or patient.username
+        patient_email = patient.email
+        medication_name = medication.medication_name
+        dosage = medication.dosage
+
     time_info = f"<p style='margin: 5px 0; font-size: 16px;'><strong style='color: #4f46e5;'>وقت الجرعة:</strong> {dose_time}</p>" if dose_time else ""
     
     subject = f"تذكير طبي من BioCode: حان موعد دواء {medication_name} \U0001F48A"
@@ -182,12 +234,17 @@ def check_and_send_medication_reminders():
                 continue
 
             dose_label = dose_time.strftime("%I:%M %p")
-            send_medication_reminder_task.delay(
-                patient_name=patient_name,
-                patient_email=patient_email,
-                medication_name=med.medication_name,
-                dosage=med.dosage,
-                dose_time=dose_label
+            send_medication_reminder_task.apply_async(
+                kwargs={
+                    'patient_name': patient_name,
+                    'patient_email': patient_email,
+                    'medication_name': med.medication_name,
+                    'dosage': med.dosage,
+                    'dose_time': dose_label,
+                    'medication_id': med.id,
+                    'scheduled_at_iso': dose_time.isoformat(),
+                },
+                expires=REMINDER_TASK_EXPIRES_SECONDS,
             )
             Medication.objects.filter(id=med.id).update(last_reminder_sent_for=dose_time)
             med.last_reminder_sent_for = dose_time

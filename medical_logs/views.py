@@ -203,7 +203,8 @@ class TestMedicationReminderAPIView(APIView):
             patient_email=user.email,
             medication_name=medication.medication_name,
             dosage=medication.dosage,
-            dose_time="الآن (اختبار)"
+            dose_time="الآن (اختبار)",
+            is_test=True
         )
 
         if result and result.startswith("تم إرسال"):
